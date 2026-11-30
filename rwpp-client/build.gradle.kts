@@ -175,6 +175,7 @@ kotlin {
         jvmMain.dependencies {
             compileOnly(files("$rootDir/lib/slick.jar", "$rootDir/lib/lwjgl.jar"))
             api(libs.compose.desktop.common)
+            implementation(libs.compose.media.player)
             // Compile against Android signatures without shadowing the JDK with the bundled
             // compatibility jar's java.* stubs.
             compileOnly(files(androidCompileStubs.flatMap { it.archiveFile }))

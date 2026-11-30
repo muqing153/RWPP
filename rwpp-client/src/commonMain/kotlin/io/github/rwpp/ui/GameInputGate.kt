@@ -8,6 +8,7 @@
 package io.github.rwpp.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 
 /**
  * Native game input must be discarded while a non-game screen owns the navigator.
@@ -34,6 +35,10 @@ internal fun navigatorPausesGameplay(): Boolean {
  */
 @Composable
 internal fun rememberNavigatorHoldsGameScreen(): Boolean {
-    val navigator = UI.liveNavigator ?: return false
-    return navigator.backStack.any { it is GameScreen }
+    val navigator = UI.liveNavigator
+    val hidden = if (navigator == null) false else navigator.backStack.any { it is GameScreen }
+    // Navigator mutations do not go through a setter we own. Synchronize the audio gate whenever
+    // a background layer observes the stack so a newly pushed GameScreen stops the video too.
+    SideEffect { BackgroundVideoPlayback.sync() }
+    return hidden
 }

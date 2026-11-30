@@ -5,8 +5,11 @@ import io.github.rwpp.game.hud.HudActionRoute
 import io.github.rwpp.game.hud.HudQueueCommandPlan
 import io.github.rwpp.game.hud.hudActionRoute
 import io.github.rwpp.game.hud.hudQueueCommandPlan
+import io.github.rwpp.game.hud.hudQueueEntryAvailable
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class HudGameActionsRegressionTest {
     @Test
@@ -92,5 +95,30 @@ class HudGameActionsRegressionTest {
             HudActionRoute.Ignore,
             hudActionRoute(ActionType.infoOnly, remove = true, queueEntryAvailable = true, activeActionMatches = true)
         )
+    }
+
+    @Test
+    fun mixedLevelRemovalUsesTheOwnerThatCanPerformTheAction() {
+        // With [level 1, level 2] selected, the primary unit does not own the 2->3 action id.
+        // The secondary click must still be routed to removal because the level 2 unit does.
+        val counts = mapOf("level2" to 0)
+        val available = hudQueueEntryAvailable(listOf("level1", "level2")) { counts[it] }
+        assertTrue(available)
+        assertEquals(
+            HudActionRoute.RemoveQueueAction,
+            hudActionRoute(
+                ActionType.none,
+                remove = true,
+                queueEntryAvailable = available,
+                activeActionMatches = false
+            )
+        )
+    }
+
+    @Test
+    fun queueEntryRequiresAnOwnerResolvingTheAction() {
+        assertFalse(hudQueueEntryAvailable(listOf("level1", "level2")) { null })
+        assertFalse(hudQueueEntryAvailable(listOf("level1")) { -1 })
+        assertTrue(hudQueueEntryAvailable(listOf("level1", "level2")) { if (it == "level2") 2 else -1 })
     }
 }

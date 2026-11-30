@@ -141,8 +141,12 @@ internal object OverflowProductionQueue {
             for (owner in recipients) {
                 val queue = pending.getOrPut(owner) { ArrayDeque() }
                 val id = action.storedActionId
-                // A non-repeatable action can occupy at most one future slot on this unit.
-                if (!action.canQueueMultiple() && id in queue) continue
+                val repeated = repeatsNativeQueue(action, owner)
+                if (!repeated && !action.canQueueMultiple() && id in queue) continue
+                if (repeated) {
+                    val reserved = queue.count { it == id } + inFlightCount(owner, id)
+                    if (!queueSlotAvailable(id, reserved, action, owner)) continue
+                }
                 if (queue.size == LIMIT) full = true else queue.addLast(id)
             }
         }
@@ -433,7 +437,57 @@ internal object OverflowProductionQueue {
         runCatching {
             owner.getSpecialAction(id)?.takeIf { it is QueueUnitAction && isProductionAction(it) && it.getCountForUnit(owner, false) >= 0 }
         }.getOrNull()
+
+    /**
+     * Nuke and anti-nuke build actions report canQueueMultiple() == false, but native still lets
+     * the player queue up to their own stock cap (4 / 12) with repeated clicks. The same applies
+     * to other capped QueueUnitAction orders: the cap lives in canAffordForUnit, not in this flag.
+     */
+    private fun repeatsNativeQueue(action: SpecialAction, owner: OrderableUnit): Boolean =
+        action is QueueUnitAction && owner is FactoryInterface && !action.isUnitSpecificAction &&
+                action.getCountForUnit(owner, false) >= 0
+
+    private fun inFlightCount(owner: OrderableUnit, id: ActionId): Int =
+        inFlight.values.count { flight -> flight.actionId == id && owner in flight.owners }
+
+    /** Checks the native cap after projecting our not-yet-submitted reservations into its queue count. */
+    private fun queueSlotAvailable(id: ActionId, reserved: Int, action: SpecialAction, owner: OrderableUnit): Boolean =
+        // Native checks stock + queued < cap before accepting an order, so project the current
+        // total (including our reservations), not one past it.
+        ProductionQueueCapacityProbe.withProjectedQueue(id, reserved) {
+            ProductionPriceProbe.hasOnlyResourceShortage(action, owner, false) ||
+                    runCatching { action.canAffordForUnit(owner, false) }.getOrDefault(false)
+        }
 }
+
+/**
+ * Native capped actions consult the factory's queued count from inside canAffordForUnit. While we
+ * decide whether another local reservation fits, that count must include orders we have not sent
+ * yet; otherwise every click sees an empty native queue and the special building silently caps at
+ * one pending + one in flight.
+ */
+internal object ProductionQueueCapacityProbe {
+    private data class Projection(val actionId: ActionId, val extra: Int)
+    private val projection = ThreadLocal<Projection>()
+
+    fun <T> withProjectedQueue(actionId: ActionId, extra: Int, block: () -> T): T {
+        val previous = projection.get()
+        projection.set(Projection(actionId, extra))
+        try {
+            return block()
+        } finally {
+            if (previous == null) projection.remove() else projection.set(previous)
+        }
+    }
+
+    fun adjust(actionId: ActionId, count: Int): Int {
+        val active = projection.get()
+        return if (active != null && active.actionId == actionId) count + active.extra else count
+    }
+}
+
+internal fun productionQueueSlotAvailable(nativeQueued: Int, reserved: Int, capacity: (Int) -> Boolean): Boolean =
+    runCatching { capacity(nativeQueued + reserved) }.getOrDefault(false)
 
 /** Recheck native action gates with just the resource amounts waived. No resources are mutated. */
 internal object ProductionPriceProbe {

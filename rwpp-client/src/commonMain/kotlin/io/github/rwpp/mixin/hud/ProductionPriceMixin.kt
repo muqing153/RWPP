@@ -1,10 +1,12 @@
 package io.github.rwpp.mixin.hud
 
 import com.corrodinggames.rts.game.units.Unit
+import com.corrodinggames.rts.game.units.actions.ActionId
 import com.corrodinggames.rts.game.units.custom.price.CustomPrice
 import com.corrodinggames.rts.gameFramework.CommandControllerCommand
 import io.github.rwpp.game.hud.OverflowProductionQueue
 import io.github.rwpp.game.hud.ProductionPriceProbe
+import io.github.rwpp.game.hud.ProductionQueueCapacityProbe
 import kim.der.asm.api.annotation.*
 
 @AsmMixin("com/corrodinggames/rts/game/units/actions/SpecialAction")
@@ -26,6 +28,17 @@ object ProductionPriceMixin {
     )
     fun checkActualResources(price: CustomPrice, owner: Unit, original: Operation<Boolean>): Boolean =
         ProductionPriceProbe.allows(price, owner) ?: original.call(price, owner)
+}
+
+/** Lets the local waiting queue project its reservations into native per-building stock caps. */
+@AsmMixin("com/corrodinggames/rts/game/units/buildings/Factory")
+object FactoryQueueProjectionMixin {
+    @ModifyReturnValue(
+        method = "getQueuedCountOf(Lcom/corrodinggames/rts/game/units/actions/ActionId;Z)I",
+        require = 1
+    )
+    fun projectPendingQueue(count: Int, actionId: ActionId, useLagHiding: Boolean): Int =
+        ProductionQueueCapacityProbe.adjust(actionId, count)
 }
 
 @AsmMixin("com/corrodinggames/rts/gameFramework/CommandControllerCommand")

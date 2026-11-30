@@ -74,10 +74,7 @@ internal fun executeHudAction(action: SpecialAction, units: List<Unit>, remove: 
         val route = hudActionRoute(
             action.actionType, remove,
             queueEntryAvailable = when (action.actionType) {
-                ActionType.none, ActionType.popupQueue -> {
-                    val owner = (action as? IndirectedAction)?.targetUnit ?: primary
-                    owner.getSpecialAction(action.storedActionId)?.getCountForUnit(owner, false)?.let { it >= 0 } == true
-                }
+                ActionType.none, ActionType.popupQueue -> hudQueueEntryAvailable(action, targets)
                 else -> false
             },
             activeActionMatches = ui.activeSpecialAction == action
@@ -218,6 +215,30 @@ internal fun hudActionRoute(
 
         ActionType.targetGround -> HudActionRoute.RemoveTargetedOrder
         else -> if (activeActionMatches) HudActionRoute.CancelActiveAction else HudActionRoute.Ignore
+    }
+}
+
+/**
+ * Native treats a secondary click as queue removal when any selected unit that owns the action
+ * reports a count other than the -1 sentinel (canControlSpecialActionUnits plus getCountForUnit
+ * on the button's sample owner). A mixed-level selection can have a primary unit of a different
+ * level that does not own this action id at all; asking only that unit drops the click for the
+ * upgrade belonging to the other selected unit.
+ */
+internal fun <T> hudQueueEntryAvailable(owners: List<T>, countForOwner: (T) -> Int?): Boolean =
+    owners.any { owner -> runCatching { countForOwner(owner) }.getOrNull()?.let { it != -1 } == true }
+
+internal fun hudQueueEntryAvailable(action: SpecialAction, units: List<Unit>): Boolean {
+    val indirect = action as? IndirectedAction
+    if (indirect != null) {
+        // Attachment actions resolve against their target, not against the selected army. Ask the
+        // wrapper itself: its id can be a bar-local override that the target cannot resolve.
+        val target = indirect.targetUnit
+        return runCatching { indirect.getCountForUnit(target, false) }.getOrNull()?.let { it != -1 } == true
+    }
+    val id = action.storedActionId
+    return hudQueueEntryAvailable(units.filterIsInstance<OrderableUnit>()) { owner ->
+        runCatching { owner.getSpecialAction(id)?.getCountForUnit(owner, false) }.getOrNull()
     }
 }
 

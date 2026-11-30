@@ -42,11 +42,24 @@ object UI : Initialization, IUserInterface {
     internal var liveNavigator by mutableStateOf<ScreenNavigator?>(null)
         private set
 
-    internal var nativeWorldOwnsSurface by mutableStateOf(false)
+    private var nativeWorldOwnsSurfaceState by mutableStateOf(false)
+
+    /**
+     * True once the native game surface owns the window. The setter stops background video
+     * playback in the same call, before the next Compose frame removes the video layer.
+     */
+    internal var nativeWorldOwnsSurface: Boolean
+        get() = nativeWorldOwnsSurfaceState
+        set(value) {
+            if (nativeWorldOwnsSurfaceState == value) return
+            nativeWorldOwnsSurfaceState = value
+            BackgroundVideoPlayback.sync()
+        }
 
     /** Null clears the published navigator when its composition is disposed. */
     internal fun publishNavigator(navigator: ScreenNavigator?) {
         liveNavigator = navigator
+        BackgroundVideoPlayback.sync()
     }
 
     var question by mutableStateOf<Question?>(null)
@@ -64,6 +77,19 @@ object UI : Initialization, IUserInterface {
     var showPlayerList by mutableStateOf(false)
 
     var backgroundImagePath by mutableStateOf(appKoin.get<Settings>().backgroundImagePath ?: "")
+
+    internal var backgroundStyle by mutableStateOf(resolveBackgroundStyle(appKoin.get<Settings>()))
+
+    internal var backgroundVideo by mutableStateOf(
+        appKoin.get<Settings>().let { settings ->
+            BackgroundVideoPresentation(
+                path = settings.backgroundVideoPath.orEmpty(),
+                loop = settings.backgroundVideoLoop,
+                volume = settings.backgroundVideoVolume,
+                muted = settings.backgroundVideoMuted,
+            )
+        }
+    )
 
     /** Generation captured before dispatching a chat line so queued messages cannot cross a clear. */
     private val chatTranscriptGeneration = ChatTranscriptGeneration()

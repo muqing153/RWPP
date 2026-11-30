@@ -48,19 +48,25 @@ class WallpaperVisibilityTest : DesktopComposeGraphicsTest() {
         val scene = CanvasLayersComposeScene(recomposer, size = IntSize(320, 240))
         val surface = Surface.makeRasterN32Premul(320, 240)
         var gameplayVisible = false
+        val playbackEvents = mutableListOf<Boolean>()
+        BackgroundVideoPlayback.update(true)
+        val unregisterPlayback = BackgroundVideoPlayback.register { playbackEvents.add(it) }
         var frameTime = 0L
         try {
             scene.setContent { gameplayVisible = rememberWallpaperHidden() }
             frameTime = drawFrame(scene, recomposer, tasks, surface, frameTime)
             assertFalse(gameplayVisible, "the wallpaper stays visible before the navigator is published")
+            assertTrue(BackgroundVideoPlayback.allowed, "video may play on the menu")
 
             UI.nativeWorldOwnsSurface = true
             frameTime = drawFrame(scene, recomposer, tasks, surface, frameTime)
             assertTrue(gameplayVisible, "a native map alone already owns the window")
+            assertFalse(BackgroundVideoPlayback.allowed, "native gameplay stops the video, including its audio")
 
             UI.nativeWorldOwnsSurface = false
             frameTime = drawFrame(scene, recomposer, tasks, surface, frameTime)
             assertFalse(gameplayVisible, "ending native gameplay restores the wallpaper before navigation starts")
+            assertTrue(BackgroundVideoPlayback.allowed, "leaving native gameplay restores video playback")
 
             val navigator = ScreenNavigator(
                 MenuScreen(),
@@ -73,13 +79,18 @@ class WallpaperVisibilityTest : DesktopComposeGraphicsTest() {
             navigator.push(gameScreenMarker())
             frameTime = drawFrame(scene, recomposer, tasks, surface, frameTime)
             assertTrue(gameplayVisible, "a GameScreen must hide the wallpaper without a click")
+            assertFalse(BackgroundVideoPlayback.allowed, "a GameScreen must stop the video without a click")
 
             navigator.pop()
             frameTime = drawFrame(scene, recomposer, tasks, surface, frameTime)
             assertFalse(gameplayVisible, "returning to the menu restores the wallpaper")
+            assertTrue(BackgroundVideoPlayback.allowed, "returning to the menu restores video playback")
+            assertTrue(playbackEvents.contains(false), "listening players are told to stop for gameplay")
         } finally {
+            unregisterPlayback()
             UI.publishNavigator(null)
             UI.nativeWorldOwnsSurface = false
+            BackgroundVideoPlayback.update(true)
             scene.close()
             recomposer.close()
             while (true) (tasks.poll() ?: break).run()

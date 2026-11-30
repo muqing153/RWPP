@@ -665,6 +665,27 @@
       "funding": []
     },
     {
+      "uniqueId": "io.github.kdroidfilter:composemediaplayer",
+      "artifactVersion": "0.11.4",
+      "name": "Compose Media Player",
+      "description": "A multiplatform video player library for Compose applications.",
+      "website": "https://github.com/kdroidFilter/Compose-Media-Player",
+      "developers": [
+        {
+          "name": "Elyahou Hadass"
+        }
+      ],
+      "scm": {
+        "connection": "scm:git:git://github.com/kdroidFilter/Compose-Media-Player.git",
+        "developerConnection": "scm:git:ssh://git@github.com/kdroidFilter/Compose-Media-Player.git",
+        "url": "https://github.com/kdroidFilter/Compose-Media-Player"
+      },
+      "licenses": [
+        "MIT"
+      ],
+      "funding": []
+    },
+    {
       "uniqueId": "io.github.rwpp-team:game-lib",
       "artifactVersion": "v2-1.15",
       "name": "io.github.rwpp-team:game-lib",
@@ -692,6 +713,27 @@
       },
       "licenses": [
         "7b97ccb833b1493c744afbd22b5ec4e4"
+      ],
+      "funding": []
+    },
+    {
+      "uniqueId": "io.github.vinceglb:filekit-core",
+      "artifactVersion": "0.14.2",
+      "name": "FileKit",
+      "description": "Files, Media, Folder Picker and File saver library for Kotlin Multiplatform and Compose Multiplatform",
+      "website": "https://github.com/vinceglb/FileKit",
+      "developers": [
+        {
+          "name": "Vincent Guillebaud"
+        }
+      ],
+      "scm": {
+        "connection": "scm:git:git://github.com/vinceglb/FileKit.git",
+        "developerConnection": "scm:git:ssh://git@github.com:vinceglb/FileKit.git",
+        "url": "https://github.com/vinceglb/FileKit"
+      },
+      "licenses": [
+        "MIT"
       ],
       "funding": []
     },

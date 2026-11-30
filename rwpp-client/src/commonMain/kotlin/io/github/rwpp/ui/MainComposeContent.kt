@@ -10,6 +10,7 @@ package io.github.rwpp.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -90,19 +91,37 @@ fun showSendMessageDialog() {
 internal expect fun PlatformBackgroundLayer(path: String)
 
 /**
- * The wallpaper is composited above the native game surface. Native maps can be displayed
- * before the navigation stack receives its GameScreen.
+ * Shared draw guard for both background layers. The wallpaper is composited above the native
+ * game surface; native maps can be displayed before the navigation stack receives its GameScreen.
  */
+@Composable
+private fun BackgroundLayer(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().drawWithContent {
+        // The desktop scene can retain menu content across a navigation update. Check again
+        // when drawing so a retained background node cannot paint over the native world.
+        if (!UI.nativeWorldOwnsSurface && !navigatorHoldsGameScreen()) drawContent()
+    }) {
+        content()
+    }
+}
+
+/** Image/GIF backdrop shown only in image mode. */
 @Composable
 private fun WallpaperLayer(path: String) {
     if (rememberWallpaperHidden()) return
-    Box(Modifier.fillMaxSize().drawWithContent {
-        // The desktop scene can retain menu content across a navigation update. Check again
-        // when drawing so a retained wallpaper node cannot paint over the native world.
-        if (!UI.nativeWorldOwnsSurface && !navigatorHoldsGameScreen()) drawContent()
-    }) {
-        PlatformBackgroundLayer(path)
-    }
+    BackgroundLayer { PlatformBackgroundLayer(path) }
+}
+
+/** Video backdrop shown only in video mode, using the same visibility guard as the image. */
+@Composable
+private fun VideoBackgroundLayer(config: BackgroundVideoPresentation) {
+    // Evaluate the visibility state unconditionally so Compose sees a stable call order when
+    // the user switches background modes while settings are open.
+    val hidden = rememberWallpaperHidden()
+    val playbackAllowed = !hidden && config.active
+    SideEffect { BackgroundVideoPlayback.update(playbackAllowed) }
+    if (!playbackAllowed) return
+    BackgroundLayer { PlatformVideoBackground(config) }
 }
 
 @Composable
@@ -128,7 +147,11 @@ fun MainComposeContent(showBackground: Boolean = true, safeInsets: Boolean = fal
         // The background layer is part of the window, which is composited above the native
         // game surface; drawing it during gameplay would hide the running game.
         if (showBackground) {
-            WallpaperLayer(UI.backgroundImagePath)
+            when (UI.backgroundStyle) {
+                BackgroundStyle.IMAGE -> WallpaperLayer(UI.backgroundImagePath)
+                BackgroundStyle.VIDEO -> VideoBackgroundLayer(UI.backgroundVideo)
+                BackgroundStyle.CAMPAIGN -> Unit
+            }
         }
         Box(modifier = Modifier.fillMaxSize().then(foregroundInsets), contentAlignment = Alignment.Center) {
             LoadingAwareContent(
@@ -188,7 +211,11 @@ internal fun LoadingAwareContent(
 @Composable
 fun LoadingComposeContent() {
     Box(Modifier.fillMaxSize()) {
-        WallpaperLayer(UI.backgroundImagePath)
+        when (UI.backgroundStyle) {
+            BackgroundStyle.IMAGE -> WallpaperLayer(UI.backgroundImagePath)
+            BackgroundStyle.VIDEO -> VideoBackgroundLayer(UI.backgroundVideo)
+            BackgroundStyle.CAMPAIGN -> Unit
+        }
         if (isLoading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 MenuLoadingView(loadingMessage)

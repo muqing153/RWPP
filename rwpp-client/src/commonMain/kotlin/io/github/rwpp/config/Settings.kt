@@ -129,6 +129,14 @@ data class Settings(
     var roomPresets: List<RoomPreset> = emptyList(),
     @Volatile var enhancedReinforceTroops: Boolean = false,
     var backgroundImagePath: String? = null,
+    /** One of campaign/image/video; null migrates from the legacy path fields. */
+    var backgroundStyle: String? = null,
+    var backgroundVideoPath: String? = null,
+    /** Kept in sync with [backgroundStyle] so older configs still migrate correctly. */
+    var backgroundVideoEnabled: Boolean = true,
+    var backgroundVideoLoop: Boolean = true,
+    var backgroundVideoVolume: Float = 1f,
+    var backgroundVideoMuted: Boolean = false,
     var selectedTheme: String? = null,
     /** Opacity of HUD panels and their controls; 0.7 matches the designed panel alpha. */
     var backgroundTransparency: Float = 0.7f,

@@ -673,20 +673,13 @@ private fun hudActionAvailableNow(
 }
 
 /**
- * Native decides the queue panel from a per-unit count. Asking the button's own action about a
- * foreign unit is what crashed on a modded selection, so only owners resolving that action answer.
+ * Shared with the click/secondary-click route so the touch queue panel and the removal command
+ * agree on which mixed-level owner actually provides the queue entry.
  */
 private fun hudActionQueueEntry(
     action: SpecialAction,
     selection: List<com.corrodinggames.rts.game.units.Unit>,
-): Boolean {
-    for (unit in selection) {
-        if (unit !is OrderableUnit) continue
-        val owned = runCatching { unit.getSpecialAction(action.storedActionId) }.getOrNull() ?: continue
-        if (runCatching { owned.getCountForUnit(unit, false) }.getOrDefault(-1) != -1) return true
-    }
-    return false
-}
+): Boolean = hudQueueEntryAvailable(action, selection)
 
 private fun sameCommandButtonVisuals(
     button: CommandButton,

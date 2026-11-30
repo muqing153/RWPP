@@ -73,10 +73,22 @@ class SettingsScreen(
         val originalHudComponents = remember { gameScreen.dataList.toList() }
         val originalTheme = remember { UI.selectedColorSchemeName }
         val originalBackground = remember { UI.backgroundImagePath }
+        val originalStyle = remember { UI.backgroundStyle }
+        val originalVideo = remember { UI.backgroundVideo }
         val originalLanguage = remember { Rwml.get().ui().messages().language() }
 
         var backgroundImagePath by remember { mutableStateOf(settings.backgroundImagePath ?: "") }
         val originalBackgroundInput = remember { backgroundImagePath }
+        var backgroundStyleIndex by remember { mutableIntStateOf(originalStyle.ordinal) }
+        val originalStyleInput = remember { backgroundStyleIndex }
+        var backgroundVideo by remember { mutableStateOf(originalVideo) }
+        val originalVideoInput = remember { backgroundVideo }
+        // Apply changes to the live backdrop immediately; discard/save restore or commit it.
+        LaunchedEffect(backgroundStyleIndex) {
+            UI.backgroundStyle = BackgroundStyle.entries[backgroundStyleIndex]
+        }
+        LaunchedEffect(backgroundImagePath) { UI.backgroundImagePath = backgroundImagePath }
+        LaunchedEffect(backgroundVideo) { UI.backgroundVideo = backgroundVideo }
         // The opacity state resolves its default before Koin exists in some hosts.
         LaunchedEffect(Unit) { HudOpacity.syncFrom(settings) }
         var finished by remember { mutableStateOf(false) }
@@ -94,17 +106,28 @@ class SettingsScreen(
             HudOpacity.syncFrom(settings)
             UI.selectedColorSchemeName = originalTheme
             UI.backgroundImagePath = originalBackground
+            UI.backgroundStyle = originalStyle
+            UI.backgroundVideo = originalVideo
             val messages = Rwml.get().ui().messages()
             if (messages.language() != originalLanguage) messages.language(originalLanguage)
         }
 
         fun saveAndReturn() {
             if (finished) return
-            settings.backgroundImagePath = backgroundImagePath
+            val backgroundStyle = BackgroundStyle.entries[backgroundStyleIndex]
+            settings.backgroundImagePath = backgroundImagePath.takeIf { it.isNotBlank() }
+            settings.backgroundStyle = backgroundStyle.storageKey
+            settings.backgroundVideoPath = backgroundVideo.path.takeIf { it.isNotBlank() }
+            settings.backgroundVideoEnabled = backgroundStyle == BackgroundStyle.VIDEO
+            settings.backgroundVideoLoop = backgroundVideo.loop
+            settings.backgroundVideoVolume = backgroundVideo.volume
+            settings.backgroundVideoMuted = backgroundVideo.muted
             runCatching { configIO.saveAllConfig() }.onSuccess {
                 finished = true
                 showExitPrompt = false
                 UI.backgroundImagePath = backgroundImagePath
+                UI.backgroundStyle = backgroundStyle
+                UI.backgroundVideo = backgroundVideo
                 navigator.pop()
             }.onFailure {
                 io.github.rwpp.api.logging.logger().error("Could not save configuration", it)
@@ -126,6 +149,7 @@ class SettingsScreen(
 
         fun requestReturn() {
             if (editSession.hasChanges() || backgroundImagePath != originalBackgroundInput ||
+                backgroundStyleIndex != originalStyleInput || backgroundVideo != originalVideoInput ||
                 gameScreen.dataList.toList() != originalHudComponents ||
                 Rwml.get().ui().messages().language() != originalLanguage
             ) showExitPrompt = true
@@ -691,23 +715,77 @@ class SettingsScreen(
                                                 valueRange = 0f..1f,
                                                 valueFormat = { "${(it * 100f).roundToInt()}%" },
                                             )
-                                            AeroSettingTextField(
-                                                label = readI18n("rwpp.settings.setBackgroundImagePath"),
-                                                value = backgroundImagePath,
-                                                onValueChange = { backgroundImagePath = it },
-                                                trailingIcon = {
-                                                    AeroIconButton(
-                                                        rememberVectorPainter(Icons.AutoMirrored.Filled.List),
-                                                        contentDescription = null,
-                                                        size = 24.dp,
-                                                        onClick = {
-                                                            appContext.openFileChooser {
-                                                                backgroundImagePath = it.canonicalPath
-                                                            }
-                                                        }
-                                                    )
-                                                }
+                                            val backgroundStyle = BackgroundStyle.entries[backgroundStyleIndex]
+                                            AeroSettingDropDown(
+                                                label = readI18n("rwpp.settings.backgroundStyle"),
+                                                items = BackgroundStyle.entries.map { readI18n(it.labelKey) },
+                                                selectedIndex = backgroundStyleIndex,
+                                                onItemSelected = { index, _ -> backgroundStyleIndex = index }
                                             )
+                                            if (backgroundStyle == BackgroundStyle.IMAGE) {
+                                                AeroSettingTextField(
+                                                    label = readI18n("rwpp.settings.setBackgroundImagePath"),
+                                                    value = backgroundImagePath,
+                                                    onValueChange = { backgroundImagePath = it },
+                                                    trailingIcon = {
+                                                        AeroIconButton(
+                                                            rememberVectorPainter(Icons.AutoMirrored.Filled.List),
+                                                            contentDescription = null,
+                                                            size = 24.dp,
+                                                            onClick = {
+                                                                appContext.openFileChooser {
+                                                                    backgroundImagePath = it.canonicalPath
+                                                                }
+                                                            }
+                                                        )
+                                                    }
+                                                )
+                                            }
+                                            if (backgroundStyle == BackgroundStyle.VIDEO) {
+                                                AeroSettingTextField(
+                                                    label = readI18n("rwpp.settings.setBackgroundVideoPath"),
+                                                    value = backgroundVideo.path,
+                                                    onValueChange = {
+                                                        backgroundVideo = backgroundVideo.copy(path = it)
+                                                    },
+                                                    trailingIcon = {
+                                                        AeroIconButton(
+                                                            rememberVectorPainter(Icons.AutoMirrored.Filled.List),
+                                                            contentDescription = null,
+                                                            size = 24.dp,
+                                                            onClick = {
+                                                                appContext.openFileChooser {
+                                                                    backgroundVideo =
+                                                                        backgroundVideo.copy(path = it.canonicalPath)
+                                                                }
+                                                            }
+                                                        )
+                                                    }
+                                                )
+                                                AeroSettingSlider(
+                                                    label = readI18n("rwpp.settings.backgroundVideoVolume"),
+                                                    value = backgroundVideo.volume,
+                                                    onValueChange = {
+                                                        backgroundVideo = backgroundVideo.copy(volume = it)
+                                                    },
+                                                    valueRange = 0f..1f,
+                                                    valueFormat = { "${(it * 100f).roundToInt()}%" },
+                                                )
+                                                AeroSettingToggle(
+                                                    label = readI18n("rwpp.settings.backgroundVideoMute"),
+                                                    defaultValue = backgroundVideo.muted,
+                                                    onCheckedChange = {
+                                                        backgroundVideo = backgroundVideo.copy(muted = it)
+                                                    }
+                                                )
+                                                AeroSettingToggle(
+                                                    label = readI18n("rwpp.settings.backgroundVideoLoop"),
+                                                    defaultValue = backgroundVideo.loop,
+                                                    onCheckedChange = {
+                                                        backgroundVideo = backgroundVideo.copy(loop = it)
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                 }
