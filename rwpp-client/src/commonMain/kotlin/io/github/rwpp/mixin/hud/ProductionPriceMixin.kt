@@ -7,7 +7,7 @@ import com.corrodinggames.rts.gameFramework.CommandControllerCommand
 import io.github.rwpp.game.hud.OverflowProductionQueue
 import io.github.rwpp.game.hud.ProductionPriceProbe
 import io.github.rwpp.game.hud.ProductionQueueCapacityProbe
-import kim.der.asm.api.annotation.*
+import kim.der.relaycn.asm.api.annotation.*
 
 @AsmMixin("com/corrodinggames/rts/game/units/actions/SpecialAction")
 object ProductionPriceMixin {
